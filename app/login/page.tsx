@@ -1,118 +1,138 @@
-
 "use client";
 
-import { useState } from "react";
+import { useState, FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { useAuthGuard } from "@/hooks/useAuthGuard";
-import { apiClient } from "@/lib/api";
-import { setTokens } from "@/lib/auth";
-import { CONFIG } from "@/lib/config";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 
-interface LoginResponse {
-  accessToken: string;
-  refreshToken?: string;
-}
+const API_BASE =
+  process.env.NEXT_PUBLIC_API_BASE_URL || "https://duncab-adet.onrender.com";
 
 export default function LoginPage() {
   const router = useRouter();
-  const { isChecking } = useAuthGuard({ requireAuth: false });
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
-  const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
 
-  if (isChecking) return null;
-
-  const handleLogin = async (e: React.FormEvent) => {
+  const handleLogin = async (e: FormEvent) => {
     e.preventDefault();
-    setError("");
     setLoading(true);
+    setError("");
+
+    localStorage.removeItem("accessToken");
+    localStorage.removeItem("access_token");
+    localStorage.removeItem("token");
+    localStorage.removeItem("jwt");
 
     try {
-      const data = await apiClient<LoginResponse>("/auth/login", {
+      const res = await fetch(`${API_BASE}/auth/login`, {
         method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
         body: JSON.stringify({ username, password }),
       });
 
-      setTokens(data.accessToken, data.refreshToken);
-      router.push(CONFIG.ROUTES.DASHBOARD);
+      const data = await res.json().catch(() => ({}));
+
+      if (!res.ok) {
+        const msg = Array.isArray(data.message)
+          ? data.message.join(", ")
+          : data.message;
+        throw new Error(
+          msg || "Invalid username or password. Please register first."
+        );
+      }
+
+      const token =
+        data.access_token ||
+        data.accessToken ||
+        data.token ||
+        data.jwt ||
+        data.data?.access_token ||
+        data.data?.accessToken;
+
+      if (!token) {
+        throw new Error(
+          data.message || "Invalid username or password. Please register first."
+        );
+      }
+
+      localStorage.setItem("access_token", token);
+      if (data.refresh_token) {
+        localStorage.setItem("refresh_token", data.refresh_token);
+      }
+
+      router.replace("/dashboard");
     } catch (err: any) {
-      setError(err.message);
+      setError(
+        err.message || "Invalid username or password. Please register first."
+      );
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center p-4 bg-background">
-      <Card className="w-full max-w-md">
-        <CardHeader>
-          <CardTitle className="text-2xl">Login</CardTitle>
-          <CardDescription>
-            Enter your credentials to access your account.
-          </CardDescription>
-        </CardHeader>
+    <div className="min-h-screen flex items-center justify-center bg-gray-50 p-6 text-gray-900">
+      <div className="w-full max-w-md bg-white p-8 rounded-xl border border-gray-200 shadow-sm space-y-6">
+        <div className="text-center">
+          <h1 className="text-2xl font-bold tracking-tight">Car Rental Login</h1>
+          <p className="text-sm text-gray-500 mt-1">
+            Sign in with your registered account
+          </p>
+        </div>
 
-        <form onSubmit={handleLogin}>
-          <CardContent className="space-y-4">
-            {error && (
-              <div className="p-3 text-sm text-red-500 bg-red-50 dark:bg-red-950/50 rounded-md border border-red-200 dark:border-red-900">
-                {error}
-              </div>
-            )}
+        {error && (
+          <div className="p-3 text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg">
+            {error}
+          </div>
+        )}
 
-            <div className="space-y-2">
-              <Label htmlFor="username">Username</Label>
-              <Input
-                id="username"
-                type="text"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                required
-              />
-            </div>
+        <form onSubmit={handleLogin} className="space-y-4">
+          <div>
+            <label className="block text-sm font-medium mb-1">Username</label>
+            <input
+              type="text"
+              placeholder="Enter your username"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              required
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-black"
+            />
+          </div>
 
-            <div className="space-y-2">
-              <Label htmlFor="password">Password</Label>
-              <Input
-                id="password"
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                required
-              />
-            </div>
-          </CardContent>
+          <div>
+            <label className="block text-sm font-medium mb-1">Password</label>
+            <input
+              type="password"
+              placeholder="Enter your password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              required
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-black"
+            />
+          </div>
 
-          <CardFooter className="flex flex-col gap-4">
-            <Button type="submit" className="w-full" disabled={loading}>
-              {loading ? "Logging in..." : "Login"}
-            </Button>
-
-            <p className="text-sm text-center text-muted-foreground">
-              Don't have an account?{" "}
-              <Link
-                href={CONFIG.ROUTES.REGISTER}
-                className="text-primary underline"
-              >
-                Register
-              </Link>
-            </p>
-          </CardFooter>
+          <button
+            type="submit"
+            disabled={loading}
+            className="w-full py-2.5 text-sm font-medium text-white bg-black rounded-lg hover:bg-gray-800 disabled:bg-gray-400 transition"
+          >
+            {loading ? "Signing in..." : "Login"}
+          </button>
         </form>
-      </Card>
+
+        <p className="text-center text-sm text-gray-600">
+          Don&apos;t have an account yet?{" "}
+          <Link
+            href="/register"
+            className="font-semibold text-black hover:underline"
+          >
+            Register here
+          </Link>
+        </p>
+      </div>
     </div>
   );
 }
